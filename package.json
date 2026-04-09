@@ -1,0 +1,110 @@
+{
+  "name": "codelens-ai",
+  "displayName": "CodeLens AI",
+  "description": "AI-powered code review, PR generation, and architecture visualization",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codelensai.reviewCode",
+        "title": "CodeLens AI: Review Code"
+      },
+      {
+        "command": "codelensai.generatePR",
+        "title": "CodeLens AI: Generate PR Description"
+      },
+      {
+        "command": "codelensai.showArchitecture",
+        "title": "CodeLens AI: Show Architecture"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codelensai.reviewCode",
+          "group": "codelensai@1",
+          "when": "editorHasSelection || editorTextFocus"
+        },
+        {
+          "command": "codelensai.generatePR",
+          "group": "codelensai@2",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "codelensai.showArchitecture",
+          "group": "codelensai@3",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeLens AI",
+      "properties": {
+        "codelensai.apiProvider": {
+          "type": "string",
+          "default": "gemini",
+          "enum": [
+            "claude",
+            "gemini",
+            "openai"
+          ],
+          "enumDescriptions": [
+            "Anthropic Claude",
+            "Google Gemini",
+            "OpenAI GPT"
+          ],
+          "description": "AI provider to use for code analysis"
+        },
+        "codelensai.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for the selected provider (stored in SecretStorage — use the command palette to set securely)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "webpack",
+    "watch": "webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.6",
+    "@types/node": "18.x",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^6.15.0",
+    "@typescript-eslint/parser": "^6.15.0",
+    "@vscode/test-cli": "^0.0.4",
+    "@vscode/test-electron": "^2.3.8",
+    "css-loader": "^6.8.1",
+    "eslint": "^8.56.0",
+    "style-loader": "^3.3.3",
+    "ts-loader": "^9.5.1",
+    "typescript": "^5.3.3",
+    "webpack": "^5.89.0",
+    "webpack-cli": "^5.1.4"
+  },
+  "dependencies": {
+    "glob": "^10.3.10",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "simple-git": "^3.35.2",
+    "ts-morph": "^27.0.2"
+  }
+}
