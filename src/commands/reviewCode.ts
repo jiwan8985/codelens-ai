@@ -15,6 +15,10 @@ export interface ReviewResult {
 
 let panel: vscode.WebviewPanel | undefined;
 
+// Track last reviewed location so "Apply Fix" can write back to the editor
+let lastReviewUri: vscode.Uri | undefined;
+let lastReviewRange: vscode.Range | undefined;
+
 // ── System prompt ─────────────────────────────────────────────────────────────
 
 const SYSTEM_PROMPT = `당신은 10년 경력의 시니어 개발자입니다. 아래 코드를 리뷰해주세요.
@@ -100,8 +104,13 @@ export function registerReviewCode(
   context.subscriptions.push(
     vscode.commands.registerCommand('codelensai.reviewCode', async () => {
       const editor = vscode.window.activeTextEditor;
+
+      // No active text editor → open panel in idle state with a hint
       if (!editor) {
-        vscode.window.showWarningMessage('CodeLens AI: 활성화된 편집기가 없습니다.');
+        openIdleReviewPanel(context, output);
+        vscode.window.showInformationMessage(
+          'CodeLens AI: 에디터에서 소스 파일을 열고, 코드를 선택(또는 전체)한 후 다시 실행하세요.'
+        );
         return;
       }
 
@@ -110,6 +119,10 @@ export function registerReviewCode(
       const originalCode = selection.isEmpty
         ? editor.document.getText()
         : editor.document.getText(selection);
+
+      // Store for "Apply Fix" message
+      lastReviewUri = editor.document.uri;
+      lastReviewRange = selection.isEmpty ? undefined : new vscode.Range(selection.start, selection.end);
 
       if (!originalCode.trim()) {
         vscode.window.showWarningMessage('CodeLens AI: 분석할 코드가 없습니다.');
@@ -154,7 +167,44 @@ export function registerReviewCode(
   );
 }
 
+// ── Apply fix to editor ───────────────────────────────────────────────────────
+
+async function applyFixToEditor(code: string, output: vscode.OutputChannel): Promise<void> {
+  if (!lastReviewUri) {
+    vscode.window.showWarningMessage('CodeLens AI: 적용할 에디터 위치를 알 수 없습니다.');
+    return;
+  }
+  try {
+    const doc = await vscode.workspace.openTextDocument(lastReviewUri);
+    const editor = await vscode.window.showTextDocument(doc, { preserveFocus: false });
+    const rangeToReplace = lastReviewRange
+      ?? new vscode.Range(doc.lineAt(0).range.start, doc.lineAt(doc.lineCount - 1).range.end);
+
+    await editor.edit(eb => eb.replace(rangeToReplace, code));
+    output.appendLine('[reviewCode] fix applied to editor');
+    vscode.window.showInformationMessage('CodeLens AI: 리팩터링이 에디터에 적용되었습니다. ✓');
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    output.appendLine(`[reviewCode] applyFix error: ${message}`);
+    vscode.window.showErrorMessage(`CodeLens AI: 적용 실패 — ${message}`);
+  }
+}
+
 // ── Panel management ──────────────────────────────────────────────────────────
+
+/** Open panel (or reveal) in idle state — when no editor is active. */
+function openIdleReviewPanel(
+  context: vscode.ExtensionContext,
+  output: vscode.OutputChannel
+): void {
+  if (panel) {
+    panel.reveal(vscode.ViewColumn.Two);
+    panel.webview.postMessage({ type: 'idle' });
+    return;
+  }
+  // Create panel; once webview is ready send 'idle' (override the default 'loading')
+  openReviewPanel(context, output, '__idle__');
+}
 
 function openReviewPanel(
   context: vscode.ExtensionContext,
@@ -185,15 +235,23 @@ function openReviewPanel(
 
   panel.webview.html = buildReviewHtml(reviewJsUri, nonce, panel.webview.cspSource);
 
-  // Handle copy-to-clipboard requests from webview
+  // Handle messages from webview
   panel.webview.onDidReceiveMessage(
-    async (msg: { type: string; text?: string }) => {
+    async (msg: { type: string; text?: string; code?: string }) => {
       if (msg.type === 'ready') {
-        panel?.webview.postMessage({ type: 'loading', originalCode });
+        // '__idle__' is a sentinel value used by openIdleReviewPanel
+        if (originalCode === '__idle__') {
+          panel?.webview.postMessage({ type: 'idle' });
+        } else {
+          panel?.webview.postMessage({ type: 'loading', originalCode });
+        }
       }
       if (msg.type === 'copyToClipboard' && msg.text) {
         await vscode.env.clipboard.writeText(msg.text);
         vscode.window.showInformationMessage('클립보드에 복사되었습니다.');
+      }
+      if (msg.type === 'applyFix' && msg.code) {
+        await applyFixToEditor(msg.code, output);
       }
     },
     undefined,

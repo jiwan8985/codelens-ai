@@ -95,30 +95,68 @@ const CodeBlock: React.FC<{ code: string; showCopy?: boolean }> = ({ code, showC
   );
 };
 
-const DiffView: React.FC<{ original: string; refactored: string }> = ({ original, refactored }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 4 }}>
+const DiffView: React.FC<{ original: string; refactored: string }> = ({ original, refactored }) => {
+  const [applied, setApplied] = useState(false);
+
+  const handleApply = () => {
+    vscode.postMessage({ type: 'applyFix', code: refactored });
+    setApplied(true);
+    setTimeout(() => setApplied(false), 2000);
+  };
+
+  return (
     <div>
-      <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4, fontWeight: 600 }}>BEFORE</div>
-      <pre style={{
-        background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)',
-        borderRadius: 6, padding: '10px 12px', fontSize: 12, lineHeight: 1.6,
-        overflowX: 'auto', whiteSpace: 'pre', margin: 0, maxHeight: 320, overflowY: 'auto',
-      }}>
-        <code>{original}</code>
-      </pre>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 4 }}>
+        <div>
+          <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4, fontWeight: 600 }}>BEFORE</div>
+          <pre style={{
+            background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)',
+            borderRadius: 6, padding: '10px 12px', fontSize: 12, lineHeight: 1.6,
+            overflowX: 'auto', whiteSpace: 'pre', margin: 0, maxHeight: 320, overflowY: 'auto',
+          }}>
+            <code>{original}</code>
+          </pre>
+        </div>
+        <div>
+          <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4, fontWeight: 600, color: '#10b981' }}>AFTER</div>
+          <pre style={{
+            background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)',
+            borderRadius: 6, padding: '10px 12px', fontSize: 12, lineHeight: 1.6,
+            overflowX: 'auto', whiteSpace: 'pre', margin: 0, maxHeight: 320, overflowY: 'auto',
+          }}>
+            <code>{refactored}</code>
+          </pre>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button
+          onClick={handleApply}
+          style={{
+            background: applied ? '#10b981' : 'var(--vscode-button-background)',
+            color: 'var(--vscode-button-foreground)',
+            border: 'none', borderRadius: 6,
+            padding: '5px 14px', fontSize: 12, fontWeight: 600,
+            cursor: 'pointer', transition: 'background 0.2s',
+          }}
+        >
+          {applied ? '✓ 적용됨' : '📝 에디터에 적용'}
+        </button>
+        <button
+          onClick={() => copyToClipboard(refactored)}
+          style={{
+            background: 'transparent',
+            color: 'var(--vscode-editor-foreground)',
+            border: '1px solid var(--vscode-panel-border)',
+            borderRadius: 6, padding: '5px 14px', fontSize: 12,
+            cursor: 'pointer', opacity: 0.7,
+          }}
+        >
+          복사
+        </button>
+      </div>
     </div>
-    <div>
-      <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4, fontWeight: 600, color: '#10b981' }}>AFTER</div>
-      <pre style={{
-        background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)',
-        borderRadius: 6, padding: '10px 12px', fontSize: 12, lineHeight: 1.6,
-        overflowX: 'auto', whiteSpace: 'pre', margin: 0, maxHeight: 320, overflowY: 'auto',
-      }}>
-        <code>{refactored}</code>
-      </pre>
-    </div>
-  </div>
-);
+  );
+};
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -131,6 +169,9 @@ const ReviewPanel: React.FC = () => {
     const handler = (event: MessageEvent) => {
       const msg = event.data as { type: string; [k: string]: unknown };
       switch (msg.type) {
+        case 'idle':
+          setState({ status: 'idle' });
+          break;
         case 'loading':
           setState({ status: 'loading', originalCode: String(msg.originalCode ?? '') });
           break;

@@ -1,13 +1,27 @@
 {
   "name": "codelens-ai",
   "displayName": "CodeLens AI",
-  "description": "AI-powered code review, PR generation, and architecture visualization",
-  "version": "0.0.1",
+  "description": "코드를 짜는 순간 — 인프라·비용·리뷰가 동시에 보인다",
+  "version": "0.2.0",
+  "publisher": "codelens-ai-team",
+  "icon": "image.png",
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Linters",
+    "Machine Learning"
+  ],
+  "keywords": [
+    "ai",
+    "code review",
+    "architecture",
+    "cost",
+    "pr",
+    "claude",
+    "gemini",
+    "openai"
   ],
   "activationEvents": [],
   "main": "./dist/extension.js",
@@ -15,15 +29,23 @@
     "commands": [
       {
         "command": "codelensai.reviewCode",
-        "title": "CodeLens AI: Review Code"
+        "title": "CodeLens AI: Review Code",
+        "icon": "$(eye)"
       },
       {
         "command": "codelensai.generatePR",
-        "title": "CodeLens AI: Generate PR Description"
+        "title": "CodeLens AI: Generate PR Description",
+        "icon": "$(git-pull-request)"
       },
       {
         "command": "codelensai.showArchitecture",
-        "title": "CodeLens AI: Show Architecture"
+        "title": "CodeLens AI: Show Architecture",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "codelensai.setApiKey",
+        "title": "CodeLens AI: Set API Key",
+        "icon": "$(key)"
       }
     ],
     "menus": {
@@ -43,6 +65,13 @@
           "group": "codelensai@3",
           "when": "editorTextFocus"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "codelensai.showArchitecture",
+          "group": "navigation",
+          "when": "editorTextFocus"
+        }
       ]
     },
     "configuration": {
@@ -54,28 +83,87 @@
           "enum": [
             "claude",
             "gemini",
-            "openai"
+            "openai",
+            "grok",
+            "mistral",
+            "groq",
+            "together",
+            "perplexity",
+            "cohere",
+            "deepseek",
+            "qwen",
+            "zhipu",
+            "moonshot",
+            "yi",
+            "ollama",
+            "lmstudio"
           ],
           "enumDescriptions": [
-            "Anthropic Claude",
-            "Google Gemini",
-            "OpenAI GPT"
+            "Anthropic Claude 3.5 Sonnet",
+            "Google Gemini 2.0 Flash (기본값 — 무료 티어 있음)",
+            "OpenAI GPT-4o mini",
+            "xAI Grok Beta",
+            "Mistral Small (mistral-small-latest)",
+            "Groq — LLaMA 3.3 70B (초고속 무료 티어)",
+            "Together AI — LLaMA 3.3 70B Turbo",
+            "Perplexity AI — Sonar Small (온라인 검색 통합)",
+            "Cohere Command-R Plus",
+            "DeepSeek Chat (무료 티어 — 중국 AI)",
+            "Alibaba Qwen Max (통의천문)",
+            "Zhipu ChatGLM-4-Flash (무료 — 智谱清言)",
+            "Moonshot Kimi v1-8k (月之暗面)",
+            "01.AI Yi Lightning (零一万物)",
+            "Ollama — 로컬 모델 (API 키 불필요)",
+            "LM Studio — 로컬 모델 (API 키 불필요)"
           ],
-          "description": "AI provider to use for code analysis"
+          "description": "AI 프로바이더 선택. API 키는 'CodeLens AI: Set API Key' 커맨드로 안전하게 저장하세요."
         },
-        "codelensai.apiKey": {
+        "codelensai.ollamaHost": {
           "type": "string",
-          "default": "",
-          "description": "API key for the selected provider (stored in SecretStorage — use the command palette to set securely)"
+          "default": "http://localhost:11434",
+          "description": "Ollama 서버 주소 (기본: http://localhost:11434)"
+        },
+        "codelensai.ollamaModel": {
+          "type": "string",
+          "default": "llama3.2",
+          "description": "Ollama에서 사용할 모델명 (예: llama3.2, mistral, codellama, phi3)"
+        },
+        "codelensai.lmstudioHost": {
+          "type": "string",
+          "default": "http://localhost:1234",
+          "description": "LM Studio 서버 주소 (기본: http://localhost:1234)"
+        },
+        "codelensai.lmstudioModel": {
+          "type": "string",
+          "default": "local-model",
+          "description": "LM Studio에서 사용할 모델명 (LM Studio에 로드된 모델명 입력)"
+        },
+        "codelensai.enableCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "함수/클래스 위에 인라인 'AI Review' 버튼 표시 여부"
+        },
+        "codelensai.refreshDelay": {
+          "type": "number",
+          "default": 800,
+          "minimum": 200,
+          "maximum": 5000,
+          "description": "파일 저장 후 아키텍처 재분석까지 대기 시간 (ms). 대형 프로젝트는 높게 설정하세요."
+        },
+        "codelensai.autoShowArchitecture": {
+          "type": "boolean",
+          "default": true,
+          "description": "워크스페이스 열릴 때 아키텍처 패널 자동 표시 여부"
         }
       }
     }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",
-    "compile": "webpack",
-    "watch": "webpack --watch",
-    "package": "webpack --mode production --devtool hidden-source-map",
+    "copy:mermaid": "node -e \"const{copyFileSync}=require('fs');copyFileSync('node_modules/mermaid/dist/mermaid.min.js','dist/mermaid.min.js');\"",
+    "compile": "webpack && npm run copy:mermaid",
+    "watch": "npm run copy:mermaid && webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map && npm run copy:mermaid",
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
@@ -94,6 +182,7 @@
     "@vscode/test-electron": "^2.3.8",
     "css-loader": "^6.8.1",
     "eslint": "^8.56.0",
+    "mermaid": "^11.14.0",
     "style-loader": "^3.3.3",
     "ts-loader": "^9.5.1",
     "typescript": "^5.3.3",

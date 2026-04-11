@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ApiProvider } from '../ai/aiClient';
+import { isLocalProvider } from '../ai/clientFactory';
 
 const SECRET_KEY_PREFIX = 'codelensai.apiKey';
 
@@ -12,7 +13,14 @@ export async function getApiKey(
   secrets: vscode.SecretStorage,
   provider: ApiProvider
 ): Promise<string | undefined> {
-  return secrets.get(`${SECRET_KEY_PREFIX}.${provider}`);
+  // 1. SecretStorage 우선 (보안)
+  const secret = await secrets.get(`${SECRET_KEY_PREFIX}.${provider}`);
+  if (secret) return secret;
+
+  // 2. 설정 UI fallback (사용자가 직접 입력한 경우)
+  const config = vscode.workspace.getConfiguration('codelensai');
+  const fromSettings = config.get<string>('apiKey', '');
+  return fromSettings || undefined;
 }
 
 export async function setApiKey(
@@ -30,12 +38,45 @@ export async function deleteApiKey(
   await secrets.delete(`${SECRET_KEY_PREFIX}.${provider}`);
 }
 
+export const PROVIDER_LABELS: Record<string, string> = {
+  claude:     'Anthropic Claude',
+  gemini:     'Google Gemini',
+  openai:     'OpenAI',
+  grok:       'xAI Grok',
+  mistral:    'Mistral AI',
+  groq:       'Groq',
+  together:   'Together AI',
+  perplexity: 'Perplexity AI',
+  cohere:     'Cohere',
+  deepseek:   'DeepSeek',
+  qwen:       'Alibaba Qwen',
+  zhipu:      'Zhipu ChatGLM',
+  moonshot:   'Moonshot (Kimi)',
+  yi:         '01.AI Yi',
+  ollama:     'Ollama (로컬)',
+  lmstudio:   'LM Studio (로컬)',
+};
+
+const PROVIDER_KEY_PLACEHOLDER: Record<string, string> = {
+  claude:     'sk-ant-...',
+  openai:     'sk-...',
+  gemini:     'AIza...',
+  grok:       'xai-...',
+  mistral:    'sk-...',
+  groq:       'gsk_...',
+  together:   'sk-...',
+  perplexity: 'pplx-...',
+  cohere:     'sk-...',
+  deepseek:   'sk-...',
+  qwen:       'sk-...',
+  zhipu:      'sk-...',
+  moonshot:   'sk-...',
+  yi:         'sk-...',
+};
+
 /**
- * Resolve a provider + key pair, falling back to demo mode (empty key → MockAdapter)
- * when no key is configured. Shows a notification with a "설정 열기" action button.
- *
- * Never returns undefined — always returns a usable { provider, apiKey } object.
- * An empty apiKey means the factory will create a MockAdapter.
+ * Resolve a provider + key pair, falling back to demo mode when no key is set.
+ * Shows an inline input box so the user can set the key without leaving the editor.
  */
 export async function resolveClient(
   context: vscode.ExtensionContext
@@ -43,22 +84,34 @@ export async function resolveClient(
   const provider = getApiProvider();
   const apiKey = await getApiKey(context.secrets, provider);
 
+  // Local providers (Ollama, LM Studio) never need a key
+  if (!apiKey && isLocalProvider(provider)) {
+    return { provider, apiKey: '' };
+  }
+
   if (!apiKey) {
-    // Show notification; user can open settings but analysis still runs in demo mode
-    const providerLabel = { claude: 'Claude', gemini: 'Gemini', openai: 'OpenAI' }[provider];
+    const providerLabel = PROVIDER_LABELS[provider] ?? provider;
     const action = await vscode.window.showWarningMessage(
       `CodeLens AI: ${providerLabel} API 키가 없습니다. 데모 모드로 실행합니다.`,
-      '설정 열기',
-      '계속'
+      'API 키 설정',
+      '계속 (데모)'
     );
 
-    if (action === '설정 열기') {
-      // Open the extension settings and let the user set a key; then return demo mode
-      // for this run — they can re-run after saving the key
-      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:undefined_publisher.codelens-ai');
+    if (action === 'API 키 설정') {
+      const entered = await vscode.window.showInputBox({
+        title: `CodeLens AI — ${providerLabel} API 키 설정`,
+        prompt: `${providerLabel} API 키를 입력하세요 (SecretStorage에 안전하게 저장됩니다)`,
+        password: true,
+        placeHolder: PROVIDER_KEY_PLACEHOLDER[provider] ?? 'sk-...',
+        ignoreFocusOut: true,
+      });
+      if (entered) {
+        await setApiKey(context.secrets, provider, entered);
+        vscode.window.showInformationMessage(`CodeLens AI: ${providerLabel} API 키가 저장되었습니다.`);
+        return { provider, apiKey: entered };
+      }
     }
 
-    // Empty key → clientFactory picks MockAdapter
     return { provider, apiKey: '' };
   }
 

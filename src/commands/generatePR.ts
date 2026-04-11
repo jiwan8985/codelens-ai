@@ -30,31 +30,42 @@ function getWorkspaceRoot(): string | undefined {
 async function getGitDiff(workspaceRoot: string): Promise<{ diff: string; files: string[] }> {
   const git = simpleGit(workspaceRoot);
 
-  // Check it's actually a git repo
   const isRepo = await git.checkIsRepo().catch(() => false);
   if (!isRepo) {
     throw new Error('현재 폴더가 git 저장소가 아닙니다.');
   }
 
-  // Try HEAD~1, fall back to staged diff, then unstaged
+  type FileSummary = Array<{ file: string }>;
   let diff = '';
   let files: string[] = [];
 
+  // 1. 현재 변경사항 전체 (staged + unstaged vs HEAD)
   try {
-    diff = await git.diff(['HEAD~1']);
-    const summary = await git.diffSummary(['HEAD~1']);
-    files = summary.files.map(f => f.file);
-  } catch {
-    // Repository might only have one commit
     diff = await git.diff(['HEAD']);
-    const summary = await git.diffSummary(['HEAD']).catch(() => ({ files: [] as Array<{ file: string }> }));
+    const summary = await git.diffSummary(['HEAD']).catch(() => ({ files: [] as FileSummary }));
+    files = summary.files.map(f => f.file);
+  } catch { /* no commits yet */ }
+
+  // 2. staged 변경사항만
+  if (!diff.trim()) {
+    diff = await git.diff(['--cached']);
+    const summary = await git.diffSummary(['--cached']).catch(() => ({ files: [] as FileSummary }));
     files = summary.files.map(f => f.file);
   }
 
-  // If still empty, check staged changes
+  // 3. 마지막 커밋 내용 (HEAD~1 → HEAD)
   if (!diff.trim()) {
-    diff = await git.diff(['--cached']);
-    const summary = await git.diffSummary(['--cached']).catch(() => ({ files: [] as Array<{ file: string }> }));
+    try {
+      diff = await git.diff(['HEAD~1', 'HEAD']);
+      const summary = await git.diffSummary(['HEAD~1', 'HEAD']);
+      files = summary.files.map(f => f.file);
+    } catch { /* only one commit */ }
+  }
+
+  // 4. unstaged 변경사항만 (git diff without args)
+  if (!diff.trim()) {
+    diff = await git.diff([]);
+    const summary = await git.diffSummary([]).catch(() => ({ files: [] as FileSummary }));
     files = summary.files.map(f => f.file);
   }
 

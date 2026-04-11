@@ -2,16 +2,40 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "compile",
+      "type": "npm",
+      "script": "compile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "watch",
       "type": "npm",
       "script": "watch",
-      "problemMatcher": "$ts-webpack-watch",
       "isBackground": true,
       "presentation": {
         "reveal": "never"
       },
-      "group": {
-        "kind": "build",
-        "isDefault": true
+      "problemMatcher": {
+        "owner": "webpack",
+        "pattern": {
+          "regexp": "^(ERROR|WARNING) in (.+)$",
+          "severity": 1,
+          "file": 2,
+          "message": 2
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "\\[webpack-cli\\]",
+          "endsPattern": "compiled (successfully|with \\d+ warning)"
+        }
       }
     }
   ]
